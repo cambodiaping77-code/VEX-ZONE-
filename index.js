@@ -54,24 +54,31 @@ let updating = false;
 // FETCH ALL SERVER DATA
 // =================================
 
-async function fetchServerData(guild) {
-  const roles = await guild.roles.fetch();
 
-  console.log("========== VEX ZONE ==========");
+async function fetchServerData(guild) {
+  console.log("========== VEX ZONE DEBUG ==========");
   console.log("SERVER NAME:", guild.name);
   console.log("SERVER ID:", guild.id);
-  console.log("TOTAL ROLES:", roles.size);
-  console.log("========== ALL ROLE IDS ==========");
 
-  for (const [id, role] of roles) {
-    console.log(`${role.name} | ${id}`);
+  const roles = await guild.roles.fetch();
+
+  console.log("TOTAL ROLES:", roles.size);
+
+  for (const role of STAFF_ROLES) {
+    const found = roles.get(role.id);
+
+    console.log(
+      found
+        ? `✅ FOUND: ${found.name} | ${found.id}`
+        : `❌ NOT FOUND: ${role.name} | ${role.id}`
+    );
   }
 
   await guild.members.fetch({
     withPresences: true,
   });
 
-  console.log("MEMBERS FETCHED:", guild.members.cache.size);
+  console.log("TOTAL MEMBERS:", guild.members.cache.size);
 }
 
   await guild.members.fetch({
