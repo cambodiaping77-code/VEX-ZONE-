@@ -8,9 +8,9 @@ const {
   Events,
 } = require("discord.js");
 
-// ================================
-// VEX ZONE BOT
-// ================================
+// =================================
+// VEX ZONE ONLINE ROLE BOT
+// =================================
 
 const client = new Client({
   intents: [
@@ -23,20 +23,20 @@ const client = new Client({
 const GUILD_ID = process.env.GUILD_ID;
 const CHANNEL_ID = process.env.CHANNEL_ID;
 
-// ================================
-// STAFF ROLE IDS
-// ================================
+// =================================
+// ROLE CONFIGURATION
+// =================================
 
 const STAFF_ROLES = [
-  { id: "1569700954465378456", name: "👑 KING OWNER" },
-  { id: "1521507857185378398", name: "🐇 OWNER" },
-  { id: "1524829774663651499", name: "👑 CO OWNER" },
-  { id: "1521541620900565192", name: "💎 SERVER BOOSTER" },
+  { id: "1569700954465378456", name: "👑 KING OWNER 👑" },
+  { id: "1521507857185378398", name: "🐇 OWNER 🐇" },
+  { id: "1524829774663651499", name: "👑 CO OWNER 👑" },
+  { id: "1521541620900565192", name: "💎 SERVER BOOSTER 💎" },
   { id: "1569014968882565150", name: "💀 NUKE" },
-  { id: "1525200205715341432", name: "🖥️ ASSISTANT" },
-  { id: "1546855462044041296", name: "🌸 ADMIN" },
-  { id: "1528446961982902362", name: "🛡️ STAFF" },
-  { id: "1545991706590060594", name: "🎙️ MC ELITE" },
+  { id: "1525200205715341432", name: "🖥️ Assistant 🖥️" },
+  { id: "1546855462044041296", name: "🌸 Admin 🌸" },
+  { id: "1528446961982902362", name: "🛡️ Staff 🛡️" },
+  { id: "1545991706590060594", name: "🎙️ MC ELITE 🎙️" },
   { id: "1574204738323353620", name: "🤖 KING BOT" },
 ];
 
@@ -47,25 +47,90 @@ const STATUS = {
   offline: "⚫ Offline",
 };
 
-let updateTimer;
 let statusMessage;
+let updateTimer;
+let updating = false;
 
-// ================================
-// CREATE STAFF EMBED
-// ================================
+// =================================
+// FETCH ALL SERVER DATA
+// =================================
+
+async function fetchServerData(guild) {
+  await guild.roles.fetch();
+
+  await guild.members.fetch({
+    withPresences: true,
+  });
+
+  console.log("Roles and members fetched!");
+}
+
+// =================================
+// CREATE EMBED
+// =================================
 
 async function createStaffEmbed(guild) {
+  await fetchServerData(guild);
+
   const embed = new EmbedBuilder()
-    .setColor("#5865F2")
+    .setColor("#8B5CF6")
     .setTitle("👑 VEX ZONE STAFF")
     .setDescription(
-      "Welcome to VEX ZONE Staff List!\n" +
-      "Staff status updates automatically."
+      "Meet our staff members here.\n" +
+      "All staff members and bots are displayed below."
     )
     .setThumbnail(guild.iconURL({ size: 256 }))
     .setTimestamp();
 
-  let totalStaff = 0;
+  const uniqueStaff = new Map();
+
+  for (const item of STAFF_ROLES) {
+    const role = guild.roles.cache.get(item.id);
+
+    if (!role) {
+      console.error(`ROLE NOT FOUND: ${item.name} (${item.id})`);
+      embed.addFields({
+        name: item.name,
+        value: "⚠️ Role ID not found!",
+        inline: false,
+      });
+      continue;
+    }
+
+    const members = guild.members.cache.filter(member =>
+      member.roles.cache.has(item.id)
+    );
+
+    const lines = [];
+
+    for (const member of members.values()) {
+      const status = member.presence?.status || "offline";
+
+      uniqueStaff.set(member.id, status);
+
+      const name = member.user.bot
+        ? `🤖 ${member.displayName}`
+        : member.displayName;
+
+      lines.push(`• **${name}** — ${STATUS[status]}`);
+    }
+
+    const value = lines.length
+      ? lines.join("\n")
+      : "No members in this role.";
+
+    embed.addFields({
+      name: `${item.name} (${members.size})`,
+      value: value.length <= 1024
+        ? value
+        : value.slice(0, 950) + "\n...List exceeds embed limit.",
+      inline: false,
+    });
+
+    console.log(`${item.name}: ${members.size} members`);
+  }
+
+  // Unique staff statistics
   const totals = {
     online: 0,
     idle: 0,
@@ -73,53 +138,14 @@ async function createStaffEmbed(guild) {
     offline: 0,
   };
 
-  for (const item of STAFF_ROLES) {
-    const role = guild.roles.cache.get(item.id);
-
-    if (!role) {
-      console.log(`Role not found: ${item.name}`);
-      continue;
-    }
-
-    const members = guild.members.cache.filter(
-      member =>
-        member.roles.cache.has(item.id) &&
-        !member.user.bot
-    );
-
-    totalStaff += members.size;
-
-    const lines = [];
-
-    for (const member of members.values()) {
-      const status = member.presence?.status || "offline";
-
-      totals[status]++;
-
-      lines.push(
-        `• **${member.displayName}** — ${STATUS[status]}`
-      );
-    }
-
-    const shown = lines.slice(0, 12);
-
-    if (lines.length > 12) {
-      shown.push(`...and ${lines.length - 12} more`);
-    }
-
-    embed.addFields({
-      name: `${item.name} (${members.size})`,
-      value: shown.length
-        ? shown.join("\n").slice(0, 1024)
-        : "No members.",
-      inline: false,
-    });
+  for (const status of uniqueStaff.values()) {
+    totals[status]++;
   }
 
   embed.addFields({
     name: "📊 STAFF STATISTICS",
     value:
-      `👥 Total Staff: **${totalStaff}**\n` +
+      `👥 Total Staff: **${uniqueStaff.size}**\n` +
       `🟢 Online: **${totals.online}**\n` +
       `🌙 Idle: **${totals.idle}**\n` +
       `🔴 DND: **${totals.dnd}**\n` +
@@ -134,19 +160,21 @@ async function createStaffEmbed(guild) {
   return embed;
 }
 
-// ================================
-// UPDATE STAFF MESSAGE
-// ================================
+// =================================
+// UPDATE MESSAGE
+// =================================
 
 async function updateStaff() {
+  if (updating) return;
+
+  updating = true;
+
   try {
     const guild = await client.guilds.fetch(GUILD_ID);
     const channel = await guild.channels.fetch(CHANNEL_ID);
 
-    if (!channel || !channel.isTextBased() ||
-        !channel.messages) {
-      console.log("Announcement channel not found!");
-      return;
+    if (!channel || !channel.isTextBased()) {
+      throw new Error("Announcement channel not found!");
     }
 
     const embed = await createStaffEmbed(guild);
@@ -165,56 +193,50 @@ async function updateStaff() {
     }
 
     if (statusMessage) {
-      await statusMessage.edit({ embeds: [embed] });
+      await statusMessage.edit({
+        embeds: [embed],
+      });
     } else {
       statusMessage = await channel.send({
         embeds: [embed],
       });
     }
 
-    console.log("VEX ZONE staff updated!");
+    console.log("VEX ZONE STAFF UPDATED!");
   } catch (error) {
-    console.error("Update failed:", error);
+    console.error("UPDATE ERROR:", error);
+  } finally {
+    updating = false;
   }
 }
 
-// ================================
+// =================================
 // AUTO UPDATE
-// ================================
+// =================================
 
 function scheduleUpdate() {
   clearTimeout(updateTimer);
 
   updateTimer = setTimeout(() => {
     updateStaff();
-  }, 3000);
+  }, 5000);
 }
 
-// ================================
+// =================================
 // BOT READY
-// ================================
+// =================================
 
 client.once(Events.ClientReady, async () => {
-  console.log(`VEX ZONE online as ${client.user.tag}`);
+  console.log(`VEX ZONE ONLINE: ${client.user.tag}`);
 
-  try {
-    const guild = await client.guilds.fetch(GUILD_ID);
+  await updateStaff();
 
-    await guild.members.fetch({
-      withPresences: true,
-    });
-
-    await updateStaff();
-
-    console.log("VEX ZONE is ready!");
-  } catch (error) {
-    console.error("Startup error:", error);
-  }
+  console.log("VEX ZONE SYSTEM READY!");
 });
 
-// ================================
+// =================================
 // EVENTS
-// ================================
+// =================================
 
 client.on(Events.PresenceUpdate, () => {
   scheduleUpdate();
@@ -232,13 +254,27 @@ client.on(Events.GuildMemberUpdate, () => {
   scheduleUpdate();
 });
 
-// ================================
-// LOGIN
-// ================================
+client.on(Events.GuildRoleCreate, () => {
+  scheduleUpdate();
+});
 
-if (!process.env.DISCORD_TOKEN ||
-    !process.env.GUILD_ID ||
-    !process.env.CHANNEL_ID) {
+client.on(Events.GuildRoleDelete, () => {
+  scheduleUpdate();
+});
+
+client.on(Events.GuildRoleUpdate, () => {
+  scheduleUpdate();
+});
+
+// =================================
+// LOGIN
+// =================================
+
+if (
+  !process.env.DISCORD_TOKEN ||
+  !GUILD_ID ||
+  !CHANNEL_ID
+) {
   throw new Error("Missing environment variables!");
 }
 
